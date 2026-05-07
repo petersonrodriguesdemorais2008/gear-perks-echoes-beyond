@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Gear Perks: Echoes Beyond</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000;overflow:hidden;font-family:'Courier New',monospace}
+#game-container{width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;position:relative}
+canvas{display:block;image-rendering:pixelated}
+
+/* ── LOADING SCREEN ───────────────────────────── */
+#loading-screen{
+  position:fixed;top:0;left:0;width:100%;height:100%;
+  background:radial-gradient(ellipse at center,#0a0a1a 0%,#000 100%);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  z-index:2000;color:#4488ff;font-family:'Courier New',monospace;
+  transition:opacity .8s ease;
+}
+#loading-screen h1{font-size:clamp(24px,5vw,48px);letter-spacing:.4em;text-transform:uppercase;
+  text-shadow:0 0 30px #4488ff,0 0 60px #4488ff44;margin-bottom:8px}
+#loading-subtitle{color:#334455;font-size:clamp(10px,2vw,14px);letter-spacing:.3em;margin-bottom:40px}
+#loading-bar-wrap{width:min(320px,80vw);height:3px;background:#111;border-radius:2px;overflow:hidden}
+#loading-bar{height:100%;background:linear-gradient(90deg,#224499,#4488ff,#88ccff);width:0%;
+  transition:width .4s ease;box-shadow:0 0 8px #4488ff}
+#loading-text{margin-top:14px;font-size:11px;color:#334455;letter-spacing:.15em}
+#loading-tip{margin-top:30px;font-size:11px;color:#2a3a4a;max-width:380px;text-align:center;line-height:1.7}
+
+/* ── DIALOGUE ─────────────────────────────────── */
+#dialogue-ui{
+  position:fixed;bottom:clamp(10px,3vh,24px);left:50%;transform:translateX(-50%);
+  width:min(820px,96vw);
+  background:linear-gradient(180deg,rgba(0,4,18,.97) 0%,rgba(0,2,12,.99) 100%);
+  border:1px solid #2244aa;border-radius:6px;padding:clamp(12px,2vw,20px);
+  display:none;z-index:500;color:#fff;font-family:'Courier New',monospace;
+  box-shadow:0 0 30px rgba(32,80,220,.3),inset 0 0 40px rgba(0,10,40,.5);
+}
+#dialogue-portrait{
+  width:60px;height:60px;border:1px solid #2244aa;border-radius:4px;
+  background:#111;float:left;margin-right:14px;margin-top:2px;
+  display:flex;align-items:center;justify-content:center;font-size:28px;overflow:hidden;
+}
+#dialogue-header{margin-bottom:8px}
+#dialogue-name{color:#4488ff;font-weight:bold;font-size:13px;letter-spacing:.1em;text-transform:uppercase}
+#dialogue-title-line{color:#334;font-size:10px;margin-top:2px;letter-spacing:.05em}
+#dialogue-text{font-size:12px;line-height:1.8;min-height:54px;color:#ccd;clear:both}
+#dialogue-choices{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.d-choice{
+  background:rgba(34,68,170,.15);border:1px solid #2244aa33;
+  color:#aac;padding:7px 12px;cursor:pointer;border-radius:3px;
+  font-family:'Courier New',monospace;font-size:11px;text-align:left;
+  transition:all .15s;position:relative;letter-spacing:.05em;
+}
+.d-choice:hover,.d-choice.focused{background:rgba(34,68,170,.4);border-color:#4488ff;color:#fff}
+.d-choice::before{content:'▶ ';color:#4488ff;opacity:0;transition:opacity .15s}
+.d-choice:hover::before,.d-choice.focused::before{opacity:1}
+#dialogue-hint{color:#334;font-size:10px;margin-top:10px;text-align:right;letter-spacing:.1em}
+#dialogue-cursor{display:inline-block;animation:blink .7s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+
+/* ── NOTIFICATIONS ────────────────────────────── */
+#notif-box{
+  position:fixed;top:20px;right:20px;
+  display:flex;flex-direction:column;gap:6px;z-index:600;pointer-events:none;
+  max-width:280px;
+}
+.notif{
+  background:rgba(0,4,18,.92);border-left:3px solid #4488ff;
+  color:#ccd;padding:8px 12px;border-radius:0 4px 4px 0;
+  font-family:'Courier New',monospace;font-size:11px;
+  animation:notifIn .3s ease-out,notifOut .4s ease-in 2.7s forwards;
+  letter-spacing:.05em;
+}
+.notif.quest{border-color:#ffaa00;color:#ffcc66}
+.notif.level{border-color:#ff44ff;color:#ee88ff}
+.notif.item{border-color:#44ff88;color:#88ffaa}
+.notif.warn{border-color:#ff4444;color:#ff8888}
+@keyframes notifIn{from{transform:translateX(110%);opacity:0}to{transform:none;opacity:1}}
+@keyframes notifOut{to{transform:translateX(110%);opacity:0}}
+
+/* ── FLOATING DAMAGE TEXT ─────────────────────── */
+.dmg-float{
+  position:fixed;pointer-events:none;font-family:'Courier New',monospace;
+  font-weight:bold;font-size:14px;color:#fff;text-shadow:0 1px 2px #000;
+  animation:dmgFloat 1.2s ease-out forwards;z-index:700;
+}
+.dmg-float.crit{color:#ffdd00;font-size:18px;text-shadow:0 0 8px #ff8800}
+.dmg-float.heal{color:#44ff88}
+.dmg-float.poison{color:#88ff44;font-size:11px}
+@keyframes dmgFloat{
+  0%{transform:translateY(0);opacity:1}
+  80%{opacity:1}
+  100%{transform:translateY(-52px);opacity:0}
+}
+
+/* ── MOBILE CONTROLS ─────────────────────────── */
+#mobile-ctrl{
+  position:fixed;bottom:16px;left:0;right:0;
+  display:none;justify-content:space-between;align-items:flex-end;
+  padding:0 16px;z-index:400;pointer-events:none;
+}
+.dpad{position:relative;width:108px;height:108px;pointer-events:all}
+.dpad-btn{
+  position:absolute;width:34px;height:34px;
+  background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);
+  border-radius:5px;display:flex;align-items:center;justify-content:center;
+  color:rgba(255,255,255,.6);font-size:14px;cursor:pointer;user-select:none;
+  -webkit-tap-highlight-color:transparent;touch-action:none;
+  transition:background .1s;
+}
+.dpad-btn:active,.dpad-btn.pressed{background:rgba(255,255,255,.3)}
+#dp-u{top:0;left:37px}#dp-d{bottom:0;left:37px}
+#dp-l{top:37px;left:0}#dp-r{top:37px;right:0}
+#dp-c{top:37px;left:37px;background:rgba(255,255,255,.06);border-style:dashed}
+.mob-acts{display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:all}
+.mob-row{display:flex;gap:8px}
+.abt{
+  width:46px;height:46px;border-radius:50%;
+  background:rgba(30,30,60,.7);border:1px solid rgba(255,255,255,.2);
+  color:rgba(255,255,255,.85);font-size:9px;font-weight:bold;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none;
+  font-family:'Courier New',monospace;transition:all .1s;
+}
+.abt:active,.abt.pressed{transform:scale(.9);background:rgba(60,80,160,.8)}
+.abt.atk{background:rgba(180,40,40,.4);border-color:rgba(255,80,80,.5)}
+.abt.hvy{background:rgba(180,100,20,.4);border-color:rgba(255,160,40,.5)}
+.abt.dge{background:rgba(20,100,180,.4);border-color:rgba(40,160,255,.5)}
+.abt.sk{background:rgba(100,20,180,.4);border-color:rgba(180,60,255,.5)}
+.abt.itm{background:rgba(20,140,80,.4);border-color:rgba(40,220,120,.5)}
+@media(max-width:768px){#mobile-ctrl{display:flex}}
+@media(max-width:400px){.abt{width:38px;height:38px;font-size:8px}.dpad{width:96px;height:96px}}
+</style>
+</head>
+<body>
+
+<!-- Loading -->
+<div id="loading-screen">
+  <h1>⚡ GEAR PERKS</h1>
+  <div id="loading-subtitle">ECHOES BEYOND</div>
+  <div id="loading-bar-wrap"><div id="loading-bar"></div></div>
+  <div id="loading-text">Initializing world...</div>
+  <div id="loading-tip">TIP: Equip Echoes of the same type to activate powerful set bonuses!</div>
+</div>
+
+<!-- Game -->
+<div id="game-container"></div>
+
+<!-- Dialogue -->
+<div id="dialogue-ui">
+  <div style="display:flex;align-items:flex-start;margin-bottom:10px">
+    <div id="dialogue-portrait">❓</div>
+    <div id="dialogue-header">
+      <div id="dialogue-name">???</div>
+      <div id="dialogue-title-line"></div>
+    </div>
+  </div>
+  <div id="dialogue-text"></div>
+  <div id="dialogue-choices"></div>
+  <div id="dialogue-hint">▼ SPACE / ENTER to continue <span id="dialogue-cursor">_</span></div>
+</div>
+
+<!-- Notifications -->
+<div id="notif-box"></div>
+
+<!-- Mobile Controls -->
+<div id="mobile-ctrl">
+  <div class="dpad">
+    <div class="dpad-btn" id="dp-u">▲</div>
+    <div class="dpad-btn" id="dp-d">▼</div>
+    <div class="dpad-btn" id="dp-l">◄</div>
+    <div class="dpad-btn" id="dp-r">►</div>
+    <div class="dpad-btn" id="dp-c"></div>
+  </div>
+  <div class="mob-acts">
+    <div class="mob-row">
+      <div class="abt sk" id="mb-sk1" data-action="skill1">SK1</div>
+      <div class="abt sk" id="mb-sk2" data-action="skill2">SK2</div>
+      <div class="abt sk" id="mb-sk3" data-action="skill3">SK3</div>
+      <div class="abt itm" id="mb-itm" data-action="item">POT</div>
+    </div>
+    <div class="mob-row">
+      <div class="abt itm" id="mb-inv" data-action="inventory">INV</div>
+      <div class="abt dge" id="mb-dge" data-action="dodge">ROLL</div>
+      <div class="abt hvy" id="mb-hvy" data-action="heavy">HVY</div>
+      <div class="abt atk" id="mb-atk" data-action="attack">ATK</div>
+    </div>
+  </div>
+</div>
+
+<!-- Phaser 3 -->
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+<!-- Game source files (load order matters!) -->
+<script src="src/GPE.js"></script>
+<script src="src/AudioManager.js"></script>
+<script src="src/SaveManager.js"></script>
+<script src="src/GameData.js"></script>
+<script src="src/AssetGenerator.js"></script>
+<script src="src/MapGenerator.js"></script>
+<script src="src/scenes/BootScene.js"></script>
+<script src="src/scenes/MainMenuScene.js"></script>
+<script src="src/scenes/GameScene.js"></script>
+<script src="src/scenes/UIScene.js"></script>
+<script src="src/scenes/PauseScene.js"></script>
+<script src="src/main.js"></script>
+
+</body>
+</html>
